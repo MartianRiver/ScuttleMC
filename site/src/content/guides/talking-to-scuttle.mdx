@@ -3,7 +3,7 @@ title: Talking to Scuttle
 description: How to reach the chat character, how to give the body orders in chat with the exact phrases, and what to check when it doesn't answer.
 topic: using
 order: 3
-updated: 2026-11-25
+updated: 2026-12-28
 drafted: "Sonnet 5.5"
 ---
 import Term from "../../components/Term.astro";
@@ -29,7 +29,7 @@ It looks recipes up in the server's own list, so it isn't guessing from memory. 
 
 ## The body
 
-The body listens for six phrases. Each has to be the whole message, in lowercase, spelled exactly:
+The body listens for six phrases. Each has to be the whole message:
 
 | Say | What it does |
 | --- | --- |
@@ -40,7 +40,7 @@ The body listens for six phrases. Each has to be the whole message, in lowercase
 | `get stone` | Mines natural stone and makes stone tools. Needs a <Term id="pickaxe">pickaxe</Term> in its <Term id="inventory">inventory</Term>. |
 | `get iron` | Mines coal and iron, smelts the iron in a <Term id="furnace">furnace</Term> and makes iron tools. Needs a stone pickaxe or better. |
 
-**Why exact words:** it has to be the whole message, because `stop` and `come` turn up in ordinary chat between kids. Anything else is ignored.
+Capitals, extra spaces and a `.`, `!` or `?` on the end don't matter, so `Stop!` works. **Why the whole message:** `stop` and `come` turn up in ordinary chat between kids, so "please stop" is just chat.
 
 A few things that catch people out:
 
@@ -51,7 +51,7 @@ A few things that catch people out:
 
 ## Beyond chat
 
-A small control <Term id="api">API</Term> gives the body the same orders and more, and an <Term id="mcp">MCP</Term> adapter lets an <Term id="llm">AI model</Term> play it through named jobs. Both are described in `bot/API.md` in the repository. Neither has a field for map numbers or commands.
+A small control <Term id="api">API</Term> gives the body the same orders and more, and an <Term id="mcp">MCP</Term> adapter lets an <Term id="llm">AI model</Term> play it through named jobs. Both are described in `bot/API.md` in the repository. Neither has a field for commands.
 
 ## If it doesn't work
 
@@ -64,8 +64,8 @@ A small control <Term id="api">API</Term> gives the body the same orders and mor
 ### The body ignores a phrase
 
 - **What you'd see:** you say `get wood` and it just stands there.
-- **Likely cause:** the words weren't exactly right (a capital letter, a full stop, extra words), it's already busy, or the body isn't in the game.
-- **Check:** type the phrase on its own, in lowercase, with nothing else. If the body is busy, say `stop`, then ask again.
+- **Likely cause:** there were extra or different words, it's already busy, or the body isn't in the game.
+- **Check:** type the phrase on its own, with nothing else. If the body is busy, say `stop`, then ask again.
 
 ### `come here` does nothing
 

@@ -12,8 +12,8 @@ tsx it finds there or on PATH, not the one this checkout pins, and may stop to a
 {
   "mcpServers": {
     "scuttle": {
-      "command": "/abs/path/to/Scuttle/bot/node_modules/.bin/tsx",
-      "args": ["/abs/path/to/Scuttle/bot/src/mcp/index.ts"],
+      "command": "/abs/path/to/ScuttleMC/bot/node_modules/.bin/tsx",
+      "args": ["/abs/path/to/ScuttleMC/bot/src/mcp/index.ts"],
       "env": {
         "BOT_ENV": "/abs/path/to/the/bot.env",
         "MIND_AUDIT_DIR": "./mind-audit"

@@ -3,7 +3,7 @@ title: How the body stays safe
 description: The rules that stop a bot from breaking what players built, why each one is there, and what to check if something looks wrong.
 topic: safety
 order: 1
-updated: 2026-11-25
+updated: 2026-12-28
 drafted: "Sonnet 5.5"
 ---
 import Term from "../../components/Term.astro";
@@ -17,6 +17,8 @@ It describes what the code does today. The last two sections say what has and ha
 ## One gate for every dig and every placed block
 
 Every <Term id="block">block</Term> the body breaks, and every block it puts down, has to pass one rule. It lives in `bot/src/lib/policy.ts` and is called through `bot/src/lib/gate.ts`. It even covers blocks the body's pathfinder breaks to get through a gap. I call it <Term id="gate">the gate</Term>.
+
+With the plugin installed, the body also asks its record of who placed each block, and that record, not the kind of block, decides what a player built. A chunk people had already spent time in before the record started is left alone unless someone changes that setting.
 
 The gate says no to anything that is:
 
@@ -74,14 +76,14 @@ One catch: if <Term id="hostile-mob">hostile mobs</Term> are on it, its <Term id
 
 ## What the outside world can ask for
 
-The body takes orders from chat (six exact phrases, see [Talking to Scuttle](/guides/talking-to-scuttle/)) and from a small control <Term id="api">API</Term> over a <Term id="websocket">WebSocket</Term>. The API is off unless a <Term id="port">port</Term> and a <Term id="token">token</Term> are set, and it listens on <Term id="localhost">localhost</Term> unless told otherwise.
+The body takes orders from chat (six set phrases, see [Talking to Scuttle](/guides/talking-to-scuttle/)) and from a small control <Term id="api">API</Term> over a <Term id="websocket">WebSocket</Term>. The API is off unless a <Term id="port">port</Term> and a <Term id="token">token</Term> are set, and it listens on <Term id="localhost">localhost</Term> unless told otherwise.
 
-- There is no map-number field and no command field anywhere in the API, and there won't be. Orders are named jobs like `come_to`, `get_wood` and `craft`, with a few typed details.
+- There is no command field anywhere in the API, and there won't be. Orders are named jobs like `come_to`, `get_wood` and `craft`, with a few typed details. Two of them take map numbers (`go_to` and `dig_down`), and every dig on the way still goes through the gate.
 - `say` is the one free-text field, and it follows the speech rules above.
 - The body checks every order itself and trusts nothing upstream. Ten orders per ten seconds per connection, then `rate_limited`.
 - The body refuses to run in <Term id="offline-mode">offline mode</Term> against any host except the local machine, so it can't be pointed at a real server without a real account.
 
-An <Term id="llm">AI model</Term> playing the body through <Term id="mcp">MCP</Term> gets the same thing. It sees the world in words (a distance like "close", a compass point, a <Term id="handle">handle</Term> to point at) and has no way to ask for exact map numbers.
+An <Term id="llm">AI model</Term> playing the body through <Term id="mcp">MCP</Term> gets the same thing. It sees the world in words (a distance like "close", a compass point, a <Term id="handle">handle</Term> to point at), plus the map numbers of where it is standing.
 
 ## The chat plugin has the same shape
 
@@ -89,7 +91,7 @@ The chat <Term id="plugin">plugin</Term> never gives its model a way to run comm
 
 ## What has and hasn't been tested
 
-All of it has been tested in a disposable <Term id="test-world">test world</Term>. About 120 <Term id="scenario">scenarios</Term> put the body through real situations and read the result back from the world, and unit tests cover the rules and the parsing. The body has not run on the family server, or without someone watching, and I wouldn't run it unwatched until it had. A rule that holds in a test world is a good sign, not a promise about yours.
+All of it has been tested in a disposable <Term id="test-world">test world</Term>. About 120 <Term id="scenario">scenarios</Term> put the body through real situations and read the result back from the world, and unit tests cover the rules and the parsing. The body has done nearly all of its work there, not on the family server, and I wouldn't run it on a world that matters without someone watching. A rule that holds in a test world is a good sign, not a promise about yours.
 
 ## If it doesn't work
 
