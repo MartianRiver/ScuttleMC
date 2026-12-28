@@ -2,8 +2,8 @@
 
 A small WebSocket API that lets one trusted outside process give the ScuttleMC body
 bounded orders and watch what happens. Generic on purpose: the bot doesn't know or care
-what is on the other end, only that it holds a valid token. Planned for the desk-robot
-adapter and, later, the mobile app.
+what is on the other end, only that it holds a valid token. `src/mcp/` is one
+consumer: it wraps this API for any MCP client.
 
 Off unless `API_PORT` and `API_TOKENS` are set. Binds `API_HOST` (default `127.0.0.1`);
 reach it from another machine through an SSH tunnel or Tailscale, never by opening the port.
@@ -296,7 +296,7 @@ an `epoch` from before a bot restart, gets `gap` and no replay).
     It checks the whole count first (`missing`, before any walking) and again at the table. A recipe that fits 2x2 is made in the
     inventory; otherwise at a crafting table: the nearest within 16 blocks, else one it carries (only where placing is on: it sets the table down beside
     itself, crafts, and picks it up again; a table it did not set down is never taken), else a table it set down itself within 64 blocks (the mine landing's), else the base's table (not past 160 blocks), else `no_table`. It never
-    makes ingredients for another craft: planks from logs, sticks from planks are separate calls. Clicks are paced (see QUIRKS).
+    makes ingredients for another craft: planks from logs, sticks from planks are separate calls. Clicks are paced.
   - `collect {handle, count?}` digs what a block handle points at, with the best tool carried, and picks up the drops. A tree handle (the base log)
     takes the logs of that trunk, bottom first, those within reach (a 2 by 2 trunk is one tree; a post or wall touching the trunk is not part of it).
     A stone, ore or soft block (dirt, sand, gravel, clay, grass) takes that block and up to `count` (default 1, max 16) of the same kind touching it
