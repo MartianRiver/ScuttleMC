@@ -97,7 +97,7 @@ All of it has been tested in a disposable <Term id="test-world">test world</Term
 
 - **What you'd see:** a hole or a block next to or under a build.
 - **Likely cause:** the block that counted as "made by a player" wasn't on the gate's list, or the build was further away than the checks look.
-- **Check:** say `stop` first. Then look at the list of made blocks in `bot/src/lib/block-rules.ts` and the distances in `bot/API.md`. If a block type is missing, or the rule let it through, that is a real bug: tell me through [SECURITY.md](https://github.com/MartianRiver/Scuttle/blob/next/SECURITY.md) so it's fixed.
+- **Check:** say `stop` first. Then look at the list of made blocks in `bot/src/lib/block-rules.ts` and the distances in `bot/API.md`. If a block type is missing, or the rule let it through, that is a real bug: tell me through [SECURITY.md](https://github.com/MartianRiver/ScuttleMC/blob/next/SECURITY.md) so it's fixed.
 
 ### It won't do a job
 
@@ -117,4 +117,4 @@ All of it has been tested in a disposable <Term id="test-world">test world</Term
 - **Likely cause:** a hostile mob is near and its reflexes took over.
 - **Check:** look for a zombie, skeleton or similar nearby. Once the mob is gone or the body is out of reach, `stop` holds.
 
-If you find a way past any of these rules, [SECURITY.md](https://github.com/MartianRiver/Scuttle/blob/next/SECURITY.md) says how to tell me privately.
+If you find a way past any of these rules, [SECURITY.md](https://github.com/MartianRiver/ScuttleMC/blob/next/SECURITY.md) says how to tell me privately.
