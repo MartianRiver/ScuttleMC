@@ -4,11 +4,13 @@ import { goals } from "mineflayer-pathfinder";
 import { Vec3 } from "vec3";
 import "mineflayer-tool"; // types for bot.tool
 import { nameAtOf } from "../lib/gate";
-import { home } from "../lib/home";
+import { base } from "../lib/base";
+import { mineCentre, MINE_FLOOR_BELOW } from "../lib/sites";
 import { itemCount } from "../lib/inventory";
 import { dig, inReach, pickUp } from "../lib/collect";
 import { safeMovements } from "../lib/movement";
 import { setStatus } from "../lib/status";
+import { equipForBlock } from "../lib/stacks";
 import { logger } from "../lib/logger";
 import { isLiquid, isStandHazard, madeBlocksNear, safeToDig, standOk, type NameAt, type Pos } from "./dig-safety";
 import { NoDigMap, noteMade } from "./no-dig";
@@ -98,14 +100,17 @@ export function stairFloor(bot: Bot, target: Vec3, feet: Vec3): boolean {
 export function findStand(bot: Bot, target: Vec3): Vec3 | null {
   const me = bot.entity.position;
   let best: Vec3 | null = null;
-  for (const dy of [0, -1]) {
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const feet = target.offset(dx, dy, dz);
-      if (!standOk(target, feet) || !standable(bot, feet)) continue;
-      if (!best || feet.distanceTo(me) < best.distanceTo(me)) best = feet;
+  // at its level or one below first; the floor or ceiling of the next cell only when neither will do
+  for (const dys of [[0, -1], [1, -2]]) {
+    for (const dy of dys) {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const feet = target.offset(dx, dy, dz);
+        if (!standOk(target, feet) || !standable(bot, feet)) continue;
+        if (!best || feet.distanceTo(me) < best.distanceTo(me)) best = feet;
+      }
     }
+    if (best) return best;
   }
-  if (best) return best;
   const over = target.offset(0, 1, 0);
   return standable(bot, over) && stairFloor(bot, target, over) ? over : null;
 }
@@ -160,7 +165,7 @@ export async function mineBlock(bot: Bot, ctx: MineCtx, spec: MineSpec, pick: Pi
   const onStair = stairFloor(bot, pick.pos, feet);
   if (!live || !isTarget(spec, live.name) || !inReach(bot, pick.pos) || !safeToDig(pick.pos, nameAtOf(bot), onStair ? undefined : feet)) return;
   try {
-    await bot.tool.equipForBlock(live, { requireHarvest: true });
+    await equipForBlock(bot, live, { requireHarvest: true });
   } catch {
     return; // bare hands, or too weak a pickaxe, break it and drop nothing
   }
@@ -173,7 +178,10 @@ export async function mineBlock(bot: Bot, ctx: MineCtx, spec: MineSpec, pick: Pi
 }
 
 // Returns how many of the drop it gained; throws `protected` or `stuck`. Nothing mined is not an error here, the caller names it.
-export async function mineBlocks(bot: Bot, ctx: MineCtx, spec: MineSpec): Promise<number> {
+export async function mineBlocks(bot: Bot, ctx: MineCtx, spec0: MineSpec): Promise<number> {
+  // a task that begins in the mine, or is aimed at its landing, works from the landing and not from the surface table
+  const landing = mineCentre(ctx.centre ? { x: ctx.centre.x, y: ctx.centre.y, z: ctx.centre.z } : undefined, bot.entity.position.floored());
+  const spec = landing ? { ...spec0, minY: Math.min(spec0.minY, landing.y - MINE_FLOOR_BELOW) } : spec0;
   const have = () => itemCount(bot, spec.drop);
   const start = have();
   await setStatus({ task: spec.looking });
@@ -183,7 +191,7 @@ export async function mineBlocks(bot: Bot, ctx: MineCtx, spec: MineSpec): Promis
   let reverts = 0;
   const builds = new NoDigMap();
   refusedNow(); // forgets what has faded
-  const centre = ctx.centre ?? home.craftingTable;
+  const centre = ctx.centre ?? (landing ? new Vec3(landing.x, landing.y, landing.z) : base.craftingTable);
   let list: Vec3[] = [];
   let fresh = false; // the list came from a search with nothing mined since
   let searches = 0;

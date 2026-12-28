@@ -21,6 +21,10 @@ export const config = {
   // rather than the OS-wide default mineflayer/prismarine-auth otherwise picks
   profilesFolder: path.join(__dirname, "..", "..", ".auth-cache"),
 
+  // the hands that set blocks down (place, pick_up, make_base): off unless PLACEMENT=on, which only the test world's
+  // bot.env sets. Off, they answer rejected not_enabled and craft and smelt behave as before.
+  placement: process.env.PLACEMENT === "on",
+
   // pushes embodiment status to the plugin's /scuttle embodiment command — the bot and the
   // plugin run on different machines (a separate box vs. the game host), so RCON is the seam, not a
   // shared file. Optional: left unset, status.ts just logs once and stops trying.
@@ -28,6 +32,16 @@ export const config = {
     host: process.env.RCON_HOST,
     port: Number(process.env.RCON_PORT ?? 25575),
     password: process.env.RCON_PASSWORD,
+  },
+
+  // the plugin's placed-block ledger (lib/ledger-state.ts): on when RCON is set and the plugin answers, unless LEDGER=off.
+  // LEDGER=on requires it: it starts even if the plugin does not answer yet, and every cell reads unknown until it does.
+  // Old ground (chunks players had built on at install) is refused outright unless LEDGER_OLD_GROUND=heuristic, which
+  // treats it like fresh ground plus the made-name guess.
+  ledger: {
+    off: process.env.LEDGER === "off",
+    required: process.env.LEDGER === "on",
+    oldGround: (process.env.LEDGER_OLD_GROUND === "heuristic" ? "heuristic" : "strict") as "strict" | "heuristic",
   },
 
   // body control API (src/api, API.md). Off unless a port and at least one token are set.

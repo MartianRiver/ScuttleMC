@@ -2,9 +2,14 @@ import mineflayer from "mineflayer";
 import { pathfinder } from "mineflayer-pathfinder";
 import { plugin as collectBlockPlugin } from "mineflayer-collectblock";
 import { config } from "./lib/config";
+import { openBase } from "./lib/base";
+import { openSites } from "./lib/sites";
+import { seedSite } from "./behaviors/mine-site";
+import { openJournal } from "./lib/journal";
 import { logger } from "./lib/logger";
 import { getStatus, setStatus } from "./lib/status";
 import { safeMovements } from "./lib/movement";
+import { fixPhysicsRounding } from "./lib/physics-fix";
 import { isFleeing, startDefence } from "./behaviors/defence";
 import { isGuarding, startEscort } from "./behaviors/escort";
 import { startSurvival, isEating } from "./behaviors/survival";
@@ -13,20 +18,37 @@ import { isTaskRunning } from "./behaviors/task";
 import { isFalling, startFall } from "./behaviors/fall";
 import { isInHazard, startSurvive } from "./behaviors/survive";
 import { watchHurt } from "./behaviors/hurt-watch";
+import { watchUpkeep } from "./behaviors/upkeep";
+import { watchDusk } from "./behaviors/dusk";
+import { watchBase } from "./lib/base-watch";
 import { startBedtime } from "./behaviors/bedtime";
 import { isGuardFighting, startGuard } from "./behaviors/guard";
 import { startBodyApi } from "./api";
 import { chatIntent } from "./api/chat";
+import { startLedger } from "./lib/ledger-start";
+import { setLedger } from "./lib/ledger-state";
 import { exitDelayMs, isDuplicateLogin } from "./lib/restart";
+import fs from "node:fs";
 import path from "node:path";
 
 const log = logger("bot");
+
+// holds the login cache too, so only this user reads it
+fs.mkdirSync(config.profilesFolder, { recursive: true, mode: 0o700 });
+fs.chmodSync(config.profilesFolder, 0o700);
+
+// what it changed and where it lives, per bot name, kept across restarts
+openJournal(config.profilesFolder, config.username);
+openBase(config.profilesFolder, config.username);
+openSites(config.profilesFolder, config.username);
+seedSite();
 
 function describeLocation(bot: import("mineflayer").Bot): string {
   const { x, y, z } = bot.entity.position;
   return `${Math.round(x)}, ${Math.round(y)}, ${Math.round(z)}`;
 }
 
+fixPhysicsRounding(); // before the first physics tick
 const bot = mineflayer.createBot({
   host: config.host,
   port: config.port,
@@ -62,9 +84,13 @@ bot.loadPlugin(collectBlockPlugin);
 const api = startBodyApi(bot);
 stopTimers.push(api.close);
 
-bot.once("spawn", () => {
+bot.once("spawn", async () => {
   spawned = true;
   log.info("spawned", { position: bot.entity.position, version: bot.version });
+
+  // decided once, before anything can dig or place: the rules differ with the ledger on
+  await startLedger(bot).catch((err: Error) => log.warn("ledger start failed, it stays off", { message: err.message }));
+  stopTimers.push(() => setLedger(null));
 
   // collectblock stays loaded for bot.tool; its collect() would swap in default movements (dig and
   // build on) and never put ours back, so it gets none of its own
@@ -75,6 +101,9 @@ bot.once("spawn", () => {
   stopTimers.push(
     startSurvival(bot, isTaskRunning, api.noFood, api.starving, api.reflex),
     watchHurt(bot, api.emit),
+    watchUpkeep(bot, api.emit),
+    watchDusk(bot, api.emit),
+    watchBase(bot),
     startGuard(bot, api.reflex),
     startDefence(bot, api.interrupt, api.reflex),
     startSurvive(bot, api.interrupt, api.reflex),
@@ -99,7 +128,7 @@ bot.once("spawn", () => {
 
     const intent = chatIntent(username, message);
     if (!intent) return;
-    const outcome = api.dispatch(intent);
+    const outcome = api.dispatch(intent, username);
     const reason = outcome.kind === "rejected" ? outcome.reason : undefined;
     log.info("chat command", { username, intent: intent.intent, outcome: outcome.kind, reason });
   });

@@ -1,6 +1,7 @@
 // Turns what the body read (offsets from itself, counts, names) into the observation the mind gets:
-// words and bands, handles, no coordinates, inside a size budget. Pure, so the budget and the
-// no-coordinates rule are tested on made-up input.
+// words and bands, handles, inside a size budget. The one place a number leaves the body for the mind is `pos`
+// (D12: it plans a strip mine by y and by x and z); everything else stays a band or a word. Pure, so the budget and
+// that rule are tested on made-up input.
 import { directionWords, distanceBand, type healthBand } from "./bands";
 import { fitBudget } from "./budget";
 import type { Standing } from "./standing";
@@ -23,14 +24,20 @@ export interface RawEntity extends Offset {
 export interface RawBlock extends Offset {
   handle: string;
   what: string;
+  has?: string; // a chest of its own: what it last saw in it
 }
 export interface RawSense {
+  pos: { x: number; y: number; z: number }; // the cell the feet are in
+  biome: string | null;
+  under: string | null; // the block under the feet
+  light: number | null; // block light at the head, 0 to 15
   health: number | null;
   food: number | null;
   armor: number;
   time: string | null; // null away from the overworld
   weather: string;
   where: string;
+  ground?: string; // what the plugin's ledger says of the ground it stands on, when it is on and there is something to say
   held: string | null;
   items: Array<{ name: string; count: number }>;
   tools: Array<{ name: string; left: number }>;
@@ -39,16 +46,21 @@ export interface RawSense {
   standing?: Standing; // what it stands in, when not plain ground
   stone?: Offset; // the nearest natural stone it may dig, in view
   refused: Array<{ dx: number; dz: number; r: number }>; // places the server undid its digs, nearest first
-  places: Array<{ name: string; leads?: "up" | "down" } & Offset> | null; // null away from the overworld; `leads` is the dug stair's
+  places: Array<{ name: string; leads?: "up" | "down"; yours?: boolean; note?: string } & Offset> | null; // null away from the overworld; `leads` is the dug stair's
 }
 
 export interface Observation {
+  pos: { x: number; y: number; z: number };
+  biome?: string;
+  under?: string;
+  light?: number;
   health: number | null;
   food: number | null;
   armor?: number;
   time?: string;
   weather: string;
   where: string;
+  ground?: string;
   in?: Standing;
   held: string | null;
   inv: Record<string, number>;
@@ -103,7 +115,7 @@ export function compose(raw: RawSense, max = OBSERVATION_MAX_CHARS): Observation
       })),
       ...waterLines(fish, entities.length === 0),
     ],
-    blocks: [...raw.blocks].sort(byDistance).map((b) => ({ h: b.handle, what: b.what, ...words(b) })),
+    blocks: [...raw.blocks].sort(byDistance).map((b) => ({ h: b.handle, what: b.what, ...(b.has && { has: b.has }), ...words(b) })),
     refused: raw.refused.map(({ dx, dz, r }) => ({ d: distanceBand(Math.max(0, Math.hypot(dx, dz) - r)), dir: directionWords(dx, 0, dz) })),
     tools: raw.tools.map((t) => `${t.name} ${t.left}%`),
     inv: [...raw.items].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
@@ -112,12 +124,17 @@ export function compose(raw: RawSense, max = OBSERVATION_MAX_CHARS): Observation
   const { out } = fitBudget(
     lists,
     (l, trimmed): Observation => ({
+      pos: raw.pos,
+      ...(raw.biome && { biome: raw.biome }),
+      ...(raw.under && { under: raw.under }),
+      ...(raw.light !== null && { light: raw.light }),
       health: raw.health,
       food: raw.food,
       ...(raw.armor > 0 && { armor: raw.armor }),
       ...(raw.time && { time: raw.time }),
       weather: raw.weather,
       where: raw.where,
+      ...(raw.ground && { ground: raw.ground }),
       ...(raw.standing && { in: raw.standing }),
       held: raw.held,
       inv: Object.fromEntries(l.inv.map((i) => [i.name, i.count])),
@@ -126,7 +143,7 @@ export function compose(raw: RawSense, max = OBSERVATION_MAX_CHARS): Observation
       blocks: l.blocks,
       ...(raw.stone && { stone: placeWords(raw.stone) }),
       ...(raw.places && {
-        places: Object.fromEntries(raw.places.map((p) => [p.name, p.leads ? `${placeWords(p)}, the stair you dug, ${p.leads}` : placeWords(p)])),
+        places: Object.fromEntries(raw.places.map((p) => [p.name, p.leads ? `${placeWords(p)}, the stair you dug, ${p.leads}` : p.yours ? `your base, ${placeWords(p)}` : p.note ? `where it died, ${placeWords(p)}, ${p.note}` : placeWords(p)])),
       }),
       ...(l.refused.length > 0 && { refused: l.refused }),
       ...(Object.keys(trimmed).length > 0 && { more: { ...trimmed } }),

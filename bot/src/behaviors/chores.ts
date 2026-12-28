@@ -1,6 +1,6 @@
 import type { Bot } from "mineflayer";
 import { goals } from "mineflayer-pathfinder";
-import { home } from "../lib/home";
+import { base } from "../lib/base";
 import { craftItem, itemCount } from "../lib/inventory";
 import { isPlainLogName } from "../lib/movement";
 import { setStatus } from "../lib/status";
@@ -9,6 +9,7 @@ import type { MineCtx } from "./mine";
 import { noteStashed } from "./run-report";
 import { noteLook } from "./stash";
 import { walkTo } from "./unstuck";
+import { openChestIn } from "../lib/open-chest";
 
 const log = logger("chores");
 
@@ -35,12 +36,12 @@ export async function stashItems(bot: Bot, ctx: MineCtx, status: string, amounts
   const todo = amounts.filter((a) => a.count > 0);
   if (!todo.length) return;
   await setStatus({ task: status });
-  const chestPos = home.stashChests[0];
+  const chestPos = base.stashChests[0];
   await walkTo(bot, new goals.GoalNear(chestPos.x, chestPos.y, chestPos.z, 2));
   ctx.checkStop();
   const block = bot.blockAt(chestPos);
   if (!block) throw new Error("stash chest isn't where I expected it");
-  const chest = await bot.openChest(block);
+  const chest = await openChestIn(bot, block);
   try {
     for (const { item, count } of todo) {
       ctx.checkStop();
@@ -52,7 +53,7 @@ export async function stashItems(bot: Bot, ctx: MineCtx, status: string, amounts
         });
     }
   } finally {
-    noteLook(0, chest);
+    noteLook(chestPos, chest);
     chest.close();
   }
 }

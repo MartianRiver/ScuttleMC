@@ -8,7 +8,7 @@ import { itemCount } from "../lib/inventory";
 import { logger } from "../lib/logger";
 import { gatherMovements, isNaturalLog, safeMovements } from "../lib/movement";
 import { setStatus } from "../lib/status";
-import { madeBlocksNear, safeToDig, type Pos } from "./dig-safety";
+import { madeBlocksNear, safeToDig, turnedDown, type Pos } from "./dig-safety";
 import { TaskError } from "./fail";
 import { collectKind, MAX_COLLECT, sameKindRun, shortWords, toolWords, trunkLogs } from "./harvest-plan";
 import { numberWords } from "./dig-down-plan";
@@ -23,6 +23,8 @@ const LOG_ATTEMPT_MS = 40_000;
 const BLOCK_ATTEMPT_MS = 45_000;
 const STUCK_CAP = 3; // attempts in a row that gained nothing
 
+export type Within = (p: Vec3, log: boolean) => boolean;
+
 export interface BlockTarget {
   pos: Vec3;
   name: string;
@@ -32,7 +34,7 @@ const key = (p: Pos) => `${p.x},${p.y},${p.z}`;
 const label = (name: string) => name.replace(/_/g, " ");
 
 // the item names a block drops, which is all a dig of it may pick up
-function dropsOf(bot: Bot, name: string): string[] {
+export function dropsOf(bot: Bot, name: string): string[] {
   const def = bot.registry.blocksByName[name];
   const ids = (def?.drops ?? []).map((d) => (typeof d === "number" ? d : typeof d.drop === "number" ? d.drop : d.drop.id));
   const names = ids.map((id) => bot.registry.items[id]?.name).filter((n): n is string => Boolean(n));
@@ -51,13 +53,14 @@ export function missingTool(bot: Bot, name: string): string | null {
 
 // Throws its reason as the message: stale_handle, refused, no_tool, protected, stuck. A run that ends short of `count`
 // says why in `detail`.
-export async function collect(bot: Bot, ctx: MineCtx, target: BlockTarget, count = 1): Promise<{ detail?: string } | void> {
+// `within` (a tree only) keeps the walk from breaking anything outside a place: see gatherMovements.
+export async function collect(bot: Bot, ctx: MineCtx, target: BlockTarget, count = 1, within?: Within): Promise<{ detail?: string } | void> {
   const live = bot.blockAt(target.pos);
   if (!live || live.name !== target.name) throw new TaskError("stale_handle");
   const kind = collectKind(live.name);
   if (!kind) throw new TaskError("refused", "that is not a natural block, so it stays");
   if (reverted.covers(target.pos)) throw new TaskError("refused", "that spot is where its digs were undone");
-  if (kind === "log") return collectTree(bot, ctx, target);
+  if (kind === "log") return collectTree(bot, ctx, target, within);
 
   const need = missingTool(bot, live.name);
   if (need) throw new TaskError("no_tool", `it needs ${need}`);
@@ -67,7 +70,9 @@ export async function collect(bot: Bot, ctx: MineCtx, target: BlockTarget, count
 async function collectBlocks(bot: Bot, ctx: MineCtx, target: BlockTarget, count: number): Promise<{ detail?: string } | void> {
   const nameAt = nameAtOf(bot);
   if (!safeToDig(target.pos, nameAt)) {
-    throw new TaskError("refused", madeBlocksNear(target.pos, nameAt).length > 0 ? "something a player built is too close to it" : "it is not safe to dig: liquid or falling blocks next to it");
+    if (madeBlocksNear(target.pos, nameAt).length > 0) throw new TaskError("refused", "something a player built is too close to it");
+    const why = turnedDown(target.pos, nameAt);
+    throw new TaskError("refused", why.detail === "it cannot see far enough ahead" ? "it is not safe to dig: liquid or falling blocks next to it" : why.detail);
   }
   const drops = dropsOf(bot, target.name);
   const spec: MineSpec = {
@@ -143,6 +148,12 @@ async function collectBlocks(bot: Bot, ctx: MineCtx, target: BlockTarget, count:
       undone++;
       break;
     }
+    // the door read the ledger fresh and turned it down: say so, not "no way to dig"
+    if (!safeToDig(pos, nameAt)) {
+      noteMade(builds, madeBlocksNear(pos, nameAt));
+      nearBuild++;
+      continue;
+    }
     if (++stuck >= STUCK_CAP) break;
   }
 
@@ -153,9 +164,9 @@ async function collectBlocks(bot: Bot, ctx: MineCtx, target: BlockTarget, count:
 }
 
 // one tree: the logs of its trunk from the base up, those within reach
-async function collectTree(bot: Bot, ctx: MineCtx, target: BlockTarget): Promise<void> {
+async function collectTree(bot: Bot, ctx: MineCtx, target: BlockTarget, within?: Within): Promise<void> {
   const nameAt = nameAtOf(bot);
-  const movements = gatherMovements(bot);
+  const movements = gatherMovements(bot, within);
   bot.pathfinder.setMovements(movements);
   const logs = trunkLogs(target.pos, nameAt).map((p) => new Vec3(p.x, p.y, p.z));
   const skipped = new Set<string>();

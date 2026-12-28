@@ -125,10 +125,14 @@ trigger:
   # Saying Scuttle's name in normal chat also works:
   #   "scuttle, what's a piston door?"
   name-mention-enabled: true
+  # Players whose chat never reaches Scuttle, whatever it says (case doesn't matter). For a bot
+  # on the server that talks in chat: its lines still show up in what Scuttle has overheard.
+  ignore-players: []
   # Words that count as saying its name. Case doesn't matter.
   names:
     - "scuttle"
-  # Ignore very short messages so "scuttle" on its own doesn't fire a request.
+  # Ignore messages shorter than this, whole line counted. The name itself is 7 characters, so "scuttle"
+  # on its own still fires a request.
   min-message-length: 4
 
   # After Scuttle answers you, your next message reaches it WITHOUT saying its
@@ -480,6 +484,20 @@ guard:
   # Anyone with scuttle.guard.exempt skips the whole ladder and always gets a
   # real fight from the first hit — the hook for an adult sparring, or testing,
   # without tripping the escalation. Mirrors trade.shop's scuttle.shop.anywhere.
+
+
+# ---------------------------------------------------------------------------
+#  12b. LEDGER
+# ---------------------------------------------------------------------------
+# Who placed each block, kept in the chunk's own data. The body (bot/) asks for
+# it over RCON so it never digs or builds over what someone made.
+ledger:
+  enabled: true
+  # A chunk is "old ground" if players had spent this many ticks in it the first
+  # time the ledger saw it (3600 = three minutes). Blocks placed before the ledger
+  # existed aren't recorded, so old ground means "built before we were watching".
+  # Decided once per chunk and then kept.
+  old-ground-ticks: 3600
 
 
 # ---------------------------------------------------------------------------

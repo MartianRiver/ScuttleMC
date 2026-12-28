@@ -50,6 +50,7 @@ public final class ScuttleConfig {
     public final boolean nameMentionEnabled;
     public final List<String> triggerNames;
     public final int minMessageLength;
+    public final List<String> ignoredPlayers;
     public final int followOnSeconds;
     public final boolean followOnClassify;
 
@@ -116,6 +117,10 @@ public final class ScuttleConfig {
     public final int guardCooldownSeconds;
     public final int guardFightTimeoutSeconds;
 
+    // ledger
+    public final boolean ledgerEnabled;
+    public final long ledgerOldGroundTicks;
+
     // persona
     public final String readingLevel;
 
@@ -152,6 +157,9 @@ public final class ScuttleConfig {
                 .map(s -> s.toLowerCase(Locale.ROOT))
                 .toList();
         this.minMessageLength = c.getInt("trigger.min-message-length", 4);
+        this.ignoredPlayers = c.getStringList("trigger.ignore-players").stream()
+                .map(s -> s.toLowerCase(Locale.ROOT))
+                .toList();
         this.followOnSeconds = c.getInt("trigger.follow-on-seconds", 45);
         this.followOnClassify = c.getBoolean("trigger.follow-on-classify", true);
 
@@ -222,6 +230,9 @@ public final class ScuttleConfig {
         this.guardCooldownSeconds = (int) clamp(c.getInt("guard.cooldown-seconds", 3), 1, 60);
         this.guardFightTimeoutSeconds =
                 (int) clamp(c.getInt("guard.fight-timeout-seconds", 20), 5, 600);
+
+        this.ledgerEnabled = c.getBoolean("ledger.enabled", true);
+        this.ledgerOldGroundTicks = (long) clamp(c.getLong("ledger.old-ground-ticks", 3600), 0, 1_000_000_000L);
 
         this.readingLevel = c.getString("persona.reading-level", "8-11");
 

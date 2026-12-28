@@ -4,7 +4,9 @@ import type { Entity } from "prismarine-entity";
 import type { Vec3 } from "vec3";
 import { goals, type Movements } from "mineflayer-pathfinder";
 import "mineflayer-tool"; // types for bot.tool
-import { gateDig } from "./gate";
+import { done, gateDig } from "./gate";
+import { warmLedger } from "./ledger-state";
+import { equipForBlock } from "./stacks";
 import { isPlainLogName } from "./movement";
 import type { CheckOpts, Verdict } from "./policy";
 
@@ -63,6 +65,7 @@ async function spareTool(bot: Bot, block: Block): Promise<void> {
 // hazard that came up since the plan; the caller turns the verdict into its own refusal. A stop that lands while
 // dig() is still turning to face the block finds no dig to abort, so the dig watches for it itself.
 export async function dig(bot: Bot, block: Block, shouldStop: () => boolean, job = "dig", opts: CheckOpts = {}): Promise<Verdict> {
+  await warmLedger(block.position);
   const verdict = gateDig(bot, block, job, opts);
   if (!verdict.ok) return verdict;
   const timer = setTimeout(() => {
@@ -74,6 +77,7 @@ export async function dig(bot: Bot, block: Block, shouldStop: () => boolean, job
   try {
     await spareTool(bot, block);
     await bot.dig(block);
+    done({ kind: "dig", pos: block.position, job }, block.name, bot.blockAt(block.position)?.name ?? "air");
   } finally {
     clearTimeout(timer);
     clearInterval(watch);
@@ -138,7 +142,7 @@ export async function collectLog(bot: Bot, target: Block, movements: Movements, 
   const again = here();
   if (!again || again.type !== target.type) return false;
   try {
-    await bot.tool.equipForBlock(again, { requireHarvest: true });
+    await equipForBlock(bot, again, { requireHarvest: true });
   } catch {
     // dig with what is in hand
   }

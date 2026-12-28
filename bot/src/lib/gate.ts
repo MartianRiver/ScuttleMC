@@ -6,14 +6,26 @@ import type { Block } from "prismarine-block";
 import { Vec3 } from "vec3";
 import { TaskError } from "../behaviors/fail";
 import { refusedNow, reverted } from "../behaviors/refused";
+import { cellLight } from "./light";
+import { isUndoJob, journal, record } from "./journal";
+import { ledgerOn, ledgerWorld } from "./ledger-state";
 import { check, GrantStore, memoNames, PlaceBudget, type CheckOpts, type Op, type Refusal, type Verdict, type World } from "./policy";
 import type { NameAt, Pos } from "./block-rules";
 
 export const grants = new GrantStore();
 export const placeBudget = new PlaceBudget();
 
-// the journal plugs in here: true when the body placed this block and it is still what it placed
-export const hooks = { isOwn: (_p: Pos, _blockNow: string): boolean => false };
+// the journal's word that the body placed this block and it is still what it placed; the one seam a test replaces
+export const hooks = { isOwn: (p: Pos, blockNow: string): boolean => journal.ownAt(p, blockNow) || journal.restoredAt(p, blockNow) };
+
+// after a door changed the world: the journal line. A dig the server undid, or a place that did not take, changed
+// nothing, so it is not written (an own table the server put back stays own). What an undo sets back is the world's again
+export function done(op: Op, before: string, after: string, now: number = Date.now()): void {
+  if (before === after) return;
+  // a use that changes a block (tilled ground, a planted crop) is journalled as a place: it is the body's own work and
+  // reads as its own after a restart, which is what keeps its farm from reading as a player's
+  record({ t: now, op: op.kind === "dig" ? "dig" : "place", pos: { x: op.pos.x, y: op.pos.y, z: op.pos.z }, before, after, job: op.job, own: op.kind !== "dig" && !isUndoJob(op.job) });
+}
 
 export type Refused = Extract<Verdict, { ok: false }>;
 
@@ -45,8 +57,11 @@ export function worldOf(bot: Bot, _op: Op, nameAt: NameAt = nameAtOf(bot), now: 
       return z ? [z.reason] : [];
     },
     isOwn: hooks.isOwn,
+    ...ledgerWorld(),
+    bodyDug: (p, o) => o.kind === "place" && isUndoJob(o.job) && journal.latestAt(p)?.op === "dig",
     granted: (p, o) => grants.covers(p, o, now),
     budgetLeft: (job) => placeBudget.left(job, now),
+    lightAt: (p) => cellLight(bot, p),
     occupied: (p) =>
       Object.values(bot.entities).some((e) => e !== bot.entity && MOB.has(e.type) && Math.floor(e.position.x) === p.x && Math.floor(e.position.y) === p.y && Math.floor(e.position.z) === p.z),
   };
@@ -71,8 +86,10 @@ export function breakGate(bot: Bot, job: string): (block: Block) => boolean {
     let ok = memo.get(key);
     if (ok === undefined) {
       const op: Op = { kind: "dig", pos: block.position, job };
-      ok = check(op, worldOf(bot, op, names), { physical: false }).ok;
-      memo.set(key, ok);
+      const v = check(op, worldOf(bot, op, names), { physical: false });
+      ok = v.ok;
+      // a cell the ledger could not speak for is asked again: the keeper may have it by the next scan
+      if (v.ok || v.reason !== "unknown" || !ledgerOn()) memo.set(key, ok);
     }
     return ok;
   };
